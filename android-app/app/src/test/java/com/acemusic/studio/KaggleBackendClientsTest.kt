@@ -37,8 +37,9 @@ class KaggleBackendClientsTest {
             )
         )
         assertTrue(script.contains("ACE-Music-V1-Flash"))
-        assertTrue(script.contains("Evening Jazz Trio"))
-        assertTrue(script.contains("\"audio_format\": \"flac\""))
+        assertTrue(script.contains("base64.b64decode"))
+        assertTrue(!script.contains("\\\"\\\"\\\""))
+        assertTrue(script.contains("ACEMUSIC_UV"))
     }
 
     @Test
@@ -55,11 +56,11 @@ class KaggleBackendClientsTest {
                 kaggleApiToken = "KGAT_demo_token"
             )
 
-            // 1. SaveKernel
+            // 1. SaveKernel (Kaggle returns ref with leading /code/ prefix!)
             server.enqueue(
                 MockResponse()
                     .setResponseCode(200)
-                    .setBody("""{"ref":"sudirhgopluik/sunset-synthwave","url":"https://www.kaggle.com/code/sudirhgopluik/sunset-synthwave","versionNumber":1}""")
+                    .setBody("""{"ref":"/code/sudirhgopluik/sunset-synthwave","url":"https://www.kaggle.com/code/sudirhgopluik/sunset-synthwave","versionNumber":1}""")
             )
             val submitRes = client.submitSongJob(
                 SongRequest(
@@ -85,12 +86,12 @@ class KaggleBackendClientsTest {
             assertEquals(JobStatus.COMPLETE, statusRes.status)
             assertEquals("/v1/kernels.KernelsApiService/GetKernelSessionStatus", server.takeRequest().path)
 
-            // 3. ListKernelSessionOutput + signed file download
+            // 3. ListKernelSessionOutput + signed file download + Kaggle JSON array log format
             val audioUrl = server.url("/signed/Sunset_Synthwave.mp3").toString()
             server.enqueue(
                 MockResponse()
                     .setResponseCode(200)
-                    .setBody("""{"files":[{"fileName":"Sunset_Synthwave.mp3","url":"$audioUrl"}],"log":"SUCCESS!"}""")
+                    .setBody("""{"files":[{"fileName":"Sunset_Synthwave.mp3","url":"$audioUrl"}],"log":"[{\"stream_name\":\"stdout\",\"data\":\"SUCCESS!\"}]"}""")
             )
             server.enqueue(
                 MockResponse()

@@ -173,7 +173,8 @@ class DirectKaggleApiClient(
             throw IOException("Kaggle menolak kernel: $errorText")
         }
 
-        val ref = resp["ref"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: fullSlug
+        val rawRef = resp["ref"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: fullSlug
+        val ref = normalizeKernelRef(rawRef)
         val url = resp["url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
             ?: "https://www.kaggle.com/code/$ref"
         val version = resp["versionNumber"]?.jsonPrimitive?.intOrNull
@@ -224,7 +225,7 @@ class DirectKaggleApiClient(
             put("pageSize", JsonPrimitive(50))
         }
         val resp = postRpc("ListKernelSessionOutput", payload, settings)
-        val logText = resp["log"]?.jsonPrimitive?.contentOrNull
+        val logText = formatKaggleLog(resp["log"]?.jsonPrimitive?.contentOrNull)
         val filesJson = resp["files"]?.jsonArray ?: JsonArray(emptyList())
 
         var audioFile: File? = null
@@ -253,12 +254,16 @@ class DirectKaggleApiClient(
                 runCatching {
                     val meta = json.parseToJsonElement(destFile.readText()).jsonObject
                     val aceRes = meta["acemusic_result"]?.jsonObject
+                    val plan = aceRes?.get("plan") as? JsonObject
                     val cfg = meta["config"]?.jsonObject
-                    bpm = aceRes?.get("bpm")?.jsonPrimitive?.intOrNull
+                    bpm = plan?.get("bpm")?.jsonPrimitive?.intOrNull
+                        ?: aceRes?.get("bpm")?.jsonPrimitive?.intOrNull
                         ?: cfg?.get("bpm")?.jsonPrimitive?.intOrNull
-                    keyScale = aceRes?.get("keyscale")?.jsonPrimitive?.contentOrNull
+                    keyScale = plan?.get("keyscale")?.jsonPrimitive?.contentOrNull
+                        ?: aceRes?.get("keyscale")?.jsonPrimitive?.contentOrNull
                         ?: cfg?.get("keyscale")?.jsonPrimitive?.contentOrNull
-                    durationSec = aceRes?.get("duration")?.jsonPrimitive?.intOrNull
+                    durationSec = plan?.get("duration")?.jsonPrimitive?.intOrNull
+                        ?: aceRes?.get("duration")?.jsonPrimitive?.intOrNull
                         ?: cfg?.get("duration")?.jsonPrimitive?.intOrNull
                 }
             }
@@ -273,6 +278,19 @@ class DirectKaggleApiClient(
             durationSeconds = durationSec,
             allFileNames = downloadedNames
         )
+    }
+
+    private fun formatKaggleLog(rawLog: String?): String? {
+        if (rawLog.isNullOrBlank()) return null
+        return runCatching {
+            val arr = json.parseToJsonElement(rawLog).jsonArray
+            buildString {
+                for (item in arr) {
+                    val data = item.jsonObject["data"]?.jsonPrimitive?.contentOrNull
+                    if (data != null) append(data)
+                }
+            }.ifBlank { rawLog }
+        }.getOrDefault(rawLog)
     }
 
     private fun downloadSignedUrl(url: String, destFile: File) {
@@ -290,8 +308,20 @@ class DirectKaggleApiClient(
         }
     }
 
+    private fun normalizeKernelRef(raw: String): String {
+        val cleaned = raw.trim()
+            .removePrefix("https://www.kaggle.com/")
+            .removePrefix("https://kaggle.com/")
+            .trim('/')
+            .removePrefix("code/")
+            .trim('/')
+        val parts = cleaned.split("/").filter { it.isNotBlank() }
+        return if (parts.size >= 2) "${parts[0]}/${parts[1]}" else cleaned
+    }
+
     private fun parseKernelRef(ref: String): Pair<String, String> {
-        val parts = ref.trim().split("/")
+        val normalized = normalizeKernelRef(ref)
+        val parts = normalized.split("/")
         if (parts.size < 2 || parts[0].isBlank() || parts[1].isBlank()) {
             throw IOException("Format kernelRef tidak valid: '$ref' (harus username/kernel-slug)")
         }

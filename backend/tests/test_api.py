@@ -42,7 +42,8 @@ def test_slugify_and_metadata():
 
     script = generate_kaggle_runner_script(req)
     assert "ACE-Music-V1-Flash" in script
-    assert "Evening Jazz Piano" in script
+    assert "base64.b64decode" in script
+    assert "ACEMUSIC_UV" in script
     assert "acemusic" in script
     # Verify generated Python script has valid Python syntax!
     compile(script, "run_acemusic.py", "exec")
