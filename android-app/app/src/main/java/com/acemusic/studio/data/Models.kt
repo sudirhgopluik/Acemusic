@@ -61,6 +61,73 @@ enum class JobStatus {
 }
 
 @Serializable
+enum class ExecutionMode {
+    LIVE_SERVER,
+    BATCH_KERNEL
+}
+
+@Serializable
+enum class LiveServerState {
+    OFFLINE,
+    STARTING,
+    READY,
+    GENERATING,
+    STOPPED,
+    ERROR;
+
+    companion object {
+        fun fromRaw(raw: String?): LiveServerState {
+            val s = raw?.trim()?.uppercase() ?: return OFFLINE
+            return when {
+                s == "READY" -> READY
+                s == "GENERATING" -> GENERATING
+                s == "STARTING" || s == "QUEUED" || s == "RUNNING" -> STARTING
+                s == "STOPPED" -> STOPPED
+                s == "ERROR" -> ERROR
+                else -> OFFLINE
+            }
+        }
+    }
+}
+
+@Serializable
+data class LiveCompletedJobInfo(
+    val jobId: String,
+    val status: JobStatus,
+    val title: String = "",
+    val audioFile: String? = null,
+    val scoreFile: String? = null,
+    val bpm: Int? = null,
+    val keyScale: String? = null,
+    val durationSeconds: Int? = null,
+    val elapsedSeconds: Double? = null,
+    val error: String? = null
+)
+
+@Serializable
+data class LiveServerStatus(
+    val kernelRef: String = "",
+    val kernelStatus: JobStatus = JobStatus.UNKNOWN,
+    val serverState: LiveServerState = LiveServerState.OFFLINE,
+    val gpu: String? = null,
+    val activeJobId: String? = null,
+    val activeJobTitle: String? = null,
+    val heartbeatAtEpochSec: Long? = null,
+    val message: String = "Server GPU belum dinyalakan.",
+    val completedJobs: Map<String, LiveCompletedJobInfo> = emptyMap()
+)
+
+@Serializable
+data class LiveServerStartConfig(
+    val accelerator: KaggleAccelerator = KaggleAccelerator.TESLA_T4,
+    val precision: PrecisionMode = PrecisionMode.AUTO,
+    val stagedLowVram: Boolean = false,
+    val loopDepth: Int = 2,
+    val idleTimeoutMinutes: Int = 30,
+    val pollIntervalSeconds: Int = 6
+)
+
+@Serializable
 data class AppSettings(
     val backendMode: BackendMode = BackendMode.DIRECT_KAGGLE_API,
     val bridgeBaseUrl: String = "http://10.0.2.2:8000",
@@ -70,7 +137,9 @@ data class AppSettings(
     val kaggleLegacyKey: String = "",
     val isPrivateKernel: Boolean = true,
     val defaultAccelerator: KaggleAccelerator = KaggleAccelerator.TESLA_T4,
-    val cachedModelDatasetSlug: String = ""
+    val cachedModelDatasetSlug: String = "",
+    val executionMode: ExecutionMode = ExecutionMode.LIVE_SERVER,
+    val liveIdleTimeoutMinutes: Int = 30
 )
 
 @Serializable
@@ -114,7 +183,10 @@ data class MusicJob(
     val bpm: Int? = null,
     val keyScale: String? = null,
     val durationSeconds: Int? = null,
-    val backendUsed: BackendMode = BackendMode.DIRECT_KAGGLE_API
+    val backendUsed: BackendMode = BackendMode.DIRECT_KAGGLE_API,
+    val isLiveServerJob: Boolean = false,
+    val outboxAudioFile: String? = null,
+    val outboxScoreFile: String? = null
 )
 
 @Serializable

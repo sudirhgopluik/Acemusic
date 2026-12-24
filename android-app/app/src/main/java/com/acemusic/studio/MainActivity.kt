@@ -112,8 +112,14 @@ private fun AceMusicStudioApp(viewModel: StudioViewModel = viewModel()) {
             when (uiState.selectedTab) {
                 StudioTab.CREATE -> CreateScreen(
                     settings = settings,
+                    liveServerStatus = uiState.liveServerStatus,
+                    isLiveServerBusy = uiState.isLiveServerActionBusy,
                     isSubmitting = uiState.isSubmitting,
                     previewScriptText = uiState.previewScriptText,
+                    onSelectExecutionMode = viewModel::setExecutionMode,
+                    onStartLiveServer = viewModel::startLiveServer,
+                    onStopLiveServer = viewModel::stopLiveServer,
+                    onRefreshLiveServer = { viewModel.refreshLiveServerStatus() },
                     onShowScriptPreview = viewModel::showScriptPreview,
                     onDismissScriptPreview = viewModel::dismissScriptPreview,
                     onSubmit = viewModel::submitSong,
@@ -122,10 +128,23 @@ private fun AceMusicStudioApp(viewModel: StudioViewModel = viewModel()) {
 
                 StudioTab.JOBS -> JobsScreen(
                     jobs = jobs,
+                    liveServerStatus = uiState.liveServerStatus,
+                    isLiveServerBusy = uiState.isLiveServerActionBusy,
+                    idleTimeoutMinutes = settings.liveIdleTimeoutMinutes,
                     refreshingIds = uiState.refreshingJobIds,
                     downloadingIds = uiState.downloadingJobIds,
                     autoPollingEnabled = uiState.autoPollingEnabled,
                     onToggleAutoPolling = viewModel::toggleAutoPolling,
+                    onStartLiveServer = {
+                        viewModel.startLiveServer(
+                            com.acemusic.studio.data.LiveServerStartConfig(
+                                accelerator = settings.defaultAccelerator,
+                                idleTimeoutMinutes = settings.liveIdleTimeoutMinutes
+                            )
+                        )
+                    },
+                    onStopLiveServer = viewModel::stopLiveServer,
+                    onRefreshLiveServer = { viewModel.refreshLiveServerStatus() },
                     onRefreshStatus = { viewModel.refreshJobStatus(it) },
                     onDownloadOutput = viewModel::downloadJobOutput,
                     onPlaySong = { job ->

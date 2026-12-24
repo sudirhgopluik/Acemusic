@@ -2,6 +2,8 @@ package com.acemusic.studio.network
 
 import com.acemusic.studio.data.AppSettings
 import com.acemusic.studio.data.JobStatus
+import com.acemusic.studio.data.LiveServerStartConfig
+import com.acemusic.studio.data.LiveServerStatus
 import com.acemusic.studio.data.SongRequest
 import java.io.File
 
@@ -34,6 +36,11 @@ data class DownloadedOutputResult(
     val allFileNames: List<String> = emptyList()
 )
 
+data class LiveEnqueueResult(
+    val jobId: String,
+    val message: String
+)
+
 interface KaggleBackendClient {
     suspend fun testConnection(settings: AppSettings): ConnectionCheckResult
     suspend fun submitSongJob(request: SongRequest, settings: AppSettings): JobSubmissionResult
@@ -43,4 +50,25 @@ interface KaggleBackendClient {
         targetDir: File,
         settings: AppSettings
     ): DownloadedOutputResult
+
+    // Zero-Tunnel Live Server (Kaggle Datasets Queue + Outbox)
+    suspend fun startLiveServer(
+        config: LiveServerStartConfig,
+        settings: AppSettings
+    ): JobSubmissionResult
+
+    suspend fun getLiveServerStatus(settings: AppSettings): LiveServerStatus
+
+    suspend fun enqueueLiveSong(
+        request: SongRequest,
+        settings: AppSettings
+    ): LiveEnqueueResult
+
+    suspend fun stopLiveServer(settings: AppSettings): String
+
+    suspend fun downloadLiveOutboxFile(
+        fileName: String,
+        targetDir: File,
+        settings: AppSettings
+    ): File
 }

@@ -54,7 +54,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.acemusic.studio.data.JobStatus
+import com.acemusic.studio.data.LiveServerStatus
 import com.acemusic.studio.data.MusicJob
+import com.acemusic.studio.ui.components.LiveServerControlCard
 import com.acemusic.studio.ui.theme.StudioAmber
 import com.acemusic.studio.ui.theme.StudioCyan
 import com.acemusic.studio.ui.theme.StudioEmerald
@@ -67,10 +69,16 @@ import java.util.Locale
 @Composable
 fun JobsScreen(
     jobs: List<MusicJob>,
+    liveServerStatus: LiveServerStatus,
+    isLiveServerBusy: Boolean,
+    idleTimeoutMinutes: Int,
     refreshingIds: Set<String>,
     downloadingIds: Set<String>,
     autoPollingEnabled: Boolean,
     onToggleAutoPolling: (Boolean) -> Unit,
+    onStartLiveServer: () -> Unit,
+    onStopLiveServer: () -> Unit,
+    onRefreshLiveServer: () -> Unit,
     onRefreshStatus: (MusicJob) -> Unit,
     onDownloadOutput: (MusicJob) -> Unit,
     onPlaySong: (MusicJob) -> Unit,
@@ -92,7 +100,7 @@ fun JobsScreen(
             Column {
                 Text("Monitor Kaggle GPU", style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    "${jobs.size} riwayat kernel",
+                    "${jobs.size} riwayat lagu",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -103,6 +111,17 @@ fun JobsScreen(
                 Switch(checked = autoPollingEnabled, onCheckedChange = onToggleAutoPolling)
             }
         }
+
+        Spacer(Modifier.height(10.dp))
+
+        LiveServerControlCard(
+            status = liveServerStatus,
+            isBusy = isLiveServerBusy,
+            idleTimeoutMinutes = idleTimeoutMinutes,
+            onStartServer = onStartLiveServer,
+            onStopServer = onStopLiveServer,
+            onRefreshStatus = onRefreshLiveServer
+        )
 
         Spacer(Modifier.height(12.dp))
 
@@ -218,7 +237,11 @@ private fun JobCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${job.kernelRef} • ${job.accelerator}",
+                        text = if (job.isLiveServerJob) {
+                            "LIVE QUEUE • ${job.id} • ${job.accelerator}"
+                        } else {
+                            "BATCH • ${job.kernelRef} • ${job.accelerator}"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

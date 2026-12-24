@@ -10,10 +10,11 @@ from fastapi.testclient import TestClient
 
 from app.kaggle_cli_runner import KaggleCliRunner
 from app.main import app, get_runner
-from app.models import SongGenerationRequest
+from app.models import LiveServerStartRequest, SongGenerationRequest
 from app.script_generator import (
     build_kernel_metadata,
     generate_kaggle_runner_script,
+    generate_live_server_script,
     slugify_title,
 )
 
@@ -34,7 +35,12 @@ def test_slugify_and_metadata():
         keyscale="F major",
         model_dataset_source="demo/acemusic-weights",
     )
-    meta = build_kernel_metadata(req, username="demo_user", slug="evening-jazz-piano")
+    meta = build_kernel_metadata(
+        title=req.title,
+        username="demo_user",
+        slug="evening-jazz-piano",
+        model_dataset_source=req.model_dataset_source,
+    )
     assert meta["id"] == "demo_user/evening-jazz-piano"
     assert meta["enable_gpu"] == "true"
     assert meta["enable_internet"] == "true"
@@ -47,6 +53,16 @@ def test_slugify_and_metadata():
     assert "acemusic" in script
     # Verify generated Python script has valid Python syntax!
     compile(script, "run_acemusic.py", "exec")
+
+    live_script = generate_live_server_script(
+        LiveServerStartRequest(accelerator="NvidiaTeslaT4", idle_timeout_minutes=20),
+        owner="demo_user",
+    )
+    assert "KAGGLE_API_V1_TOKEN" in live_script
+    assert "DownloadDataset" in live_script
+    assert "CreateDatasetVersion" in live_script
+    assert "shutdown" in live_script
+    compile(live_script, "live_server.py", "exec")
 
 
 def test_combined_length_limit():

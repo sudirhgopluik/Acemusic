@@ -4,17 +4,27 @@ Aplikasi Android native (Kotlin + Jetpack Compose + Material 3) lengkap dengan b
 
 ---
 
-## Arsitektur
+## Mode Eksekusi GPU (`v1.1.0`)
 
-Aplikasi ini mendukung **2 mode backend** yang dapat dipilih langsung dari tab **Settings**:
+1. **Mode Live Server Tanpa Tunnel (Direkomendasikan — 100% Resmi Kaggle API / CLI, Tanpa ngrok/cloudflared)**
+   - Tekan **Hidupkan Server GPU** sekali → Kaggle menyalakan kernel `acemusic-live-server` dan memanaskan model `acemusic` 1x di VRAM.
+   - Komunikasi 2 arah memakai **private Kaggle Datasets resmi** milik akun Anda (`<username>/acemusic-live-queue` untuk antrean lagu/shutdown dan `<username>/acemusic-live-outbox` untuk status & file audio) memanfaatkan token internal Kaggle `KAGGLE_API_V1_TOKEN`.
+   - Setelah status **READY • GPU HANGAT**, setiap lagu baru selesai dalam **~30–60 detik** tanpa perlu cold start ulang!
+   - Dilengkapi tombol **Matikan GPU (Stop)** dan **Auto-Stop saat idle** (default 30 menit, bisa diatur di Settings) agar kuota GPU gratis Kaggle tetap hemat.
+
+2. **Mode Batch 1 Lagu (`Batch Kernel`)**
+   - Setiap lagu dijalankan sebagai 1 kernel terpisah dan GPU otomatis mati begitu lagu selesai.
+
+## Arsitektur Backend
+
+Aplikasi ini mendukung **2 mode koneksi backend** yang dapat dipilih langsung dari tab **Settings**:
 
 1. **Direct Kaggle API (Tanpa Server / Zero-Server)**
-   - Aplikasi Android langsung berkomunikasi dengan endpoint RPC resmi Kaggle (`https://api.kaggle.com/v1/kernels.KernelsApiService/*`) menggunakan protokol yang sama dengan `kaggle-cli` / `kagglesdk`.
+   - Aplikasi Android langsung berkomunikasi dengan endpoint RPC resmi Kaggle (`https://api.kaggle.com/v1/kernels.KernelsApiService/*` & `datasets.DatasetApiService/*`) menggunakan protokol yang sama dengan `kaggle-cli` / `kagglesdk`.
    - Mendukung autentikasi **API Token baru (`KGAT_...`)** maupun **Legacy `kaggle.json` (`username` + `key`)**.
-   - Cukup pasang APK di HP Android, masukkan token Kaggle, dan langsung generate musik di Kaggle GPU!
 
 2. **Kaggle CLI Bridge Server (`backend/`)**
-   - Server FastAPI Python yang memanggil perintah resmi `kaggle` CLI (`kaggle kernels push`, `kaggle kernels status`, `kaggle kernels output`) secara langsung dari repositori `https://github.com/Kaggle/kaggle-cli.git`.
+   - Server FastAPI Python yang memanggil perintah resmi `kaggle` CLI (`kaggle kernels push/status/output` dan `kaggle datasets create/version/download`) dari repositori `https://github.com/Kaggle/kaggle-cli.git`.
    - Cocok dijalankan di laptop/PC, VPS, atau **Termux di Android**.
 
 ```

@@ -139,4 +139,42 @@ class KaggleBackendClientsTest {
             server.shutdown()
         }
     }
+
+    @Test
+    fun liveServerScriptAndStatusWork() = runTest {
+        val liveScript = KaggleScriptGenerator.generateLiveServerScript(
+            owner = "rdmstory",
+            config = com.acemusic.studio.data.LiveServerStartConfig(idleTimeoutMinutes = 25)
+        )
+        assertTrue(liveScript.contains("KAGGLE_API_V1_TOKEN"))
+        assertTrue(liveScript.contains("DownloadDataset"))
+        assertTrue(liveScript.contains("CreateDatasetVersion"))
+        assertTrue(!liveScript.contains("\\\"\\\"\\\""))
+
+        val server = MockWebServer()
+        server.start()
+        try {
+            val baseUrl = server.url("/").toString().trimEnd('/')
+            val client = DirectKaggleApiClient(baseUrl = baseUrl)
+            val settings = AppSettings(
+                backendMode = BackendMode.DIRECT_KAGGLE_API,
+                authType = KaggleAuthType.API_TOKEN,
+                kaggleUsername = "rdmstory",
+                kaggleApiToken = "KGAT_demo_token"
+            )
+            server.enqueue(MockResponse().setResponseCode(200).setBody("""{"status":"RUNNING"}"""))
+            server.enqueue(
+                MockResponse().setResponseCode(200).setBody(
+                    """{"state":"READY","gpu":"Tesla T4","message":"GPU siap!","completedJobs":{"live_123":{"status":"COMPLETE","title":"Test","audioFile":"live_123_Test.mp3","bpm":92}}}"""
+                )
+            )
+            val status = client.getLiveServerStatus(settings)
+            assertEquals(com.acemusic.studio.data.LiveServerState.READY, status.serverState)
+            assertEquals("Tesla T4", status.gpu)
+            assertEquals("live_123_Test.mp3", status.completedJobs["live_123"]?.audioFile)
+            assertEquals(92, status.completedJobs["live_123"]?.bpm)
+        } finally {
+            server.shutdown()
+        }
+    }
 }

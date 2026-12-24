@@ -235,21 +235,171 @@ class KaggleCliBridgeClient(
             }
 
             val aceRes = meta?.get("acemusic_result") as? kotlinx.serialization.json.JsonObject
+            val plan = aceRes?.get("plan") as? kotlinx.serialization.json.JsonObject
             val cfg = meta?.get("config") as? kotlinx.serialization.json.JsonObject
 
             DownloadedOutputResult(
                 audioFile = audioFile,
                 abcScoreFile = abcFile,
                 logPreview = logPreview,
-                bpm = aceRes?.get("bpm")?.jsonPrimitive?.intOrNull
+                bpm = plan?.get("bpm")?.jsonPrimitive?.intOrNull
+                    ?: aceRes?.get("bpm")?.jsonPrimitive?.intOrNull
                     ?: cfg?.get("bpm")?.jsonPrimitive?.intOrNull,
-                keyScale = aceRes?.get("keyscale")?.jsonPrimitive?.contentOrNull
+                keyScale = plan?.get("keyscale")?.jsonPrimitive?.contentOrNull
+                    ?: aceRes?.get("keyscale")?.jsonPrimitive?.contentOrNull
                     ?: cfg?.get("keyscale")?.jsonPrimitive?.contentOrNull,
-                durationSeconds = aceRes?.get("duration")?.jsonPrimitive?.intOrNull
+                durationSeconds = plan?.get("duration")?.jsonPrimitive?.intOrNull
+                    ?: aceRes?.get("duration")?.jsonPrimitive?.intOrNull
                     ?: cfg?.get("duration")?.jsonPrimitive?.intOrNull,
                 allFileNames = names
             )
         }
+    }
+
+    override suspend fun startLiveServer(
+        config: com.acemusic.studio.data.LiveServerStartConfig,
+        settings: AppSettings
+    ): JobSubmissionResult = withContext(Dispatchers.IO) {
+        val payload = buildJsonObject {
+            put("accelerator", JsonPrimitive(config.accelerator.apiName))
+            put("precision", JsonPrimitive(config.precision.cliValue))
+            put("staged_low_vram", JsonPrimitive(config.stagedLowVram))
+            put("loop_depth", JsonPrimitive(config.loopDepth))
+            put("idle_timeout_minutes", JsonPrimitive(config.idleTimeoutMinutes))
+            put("poll_interval_seconds", JsonPrimitive(config.pollIntervalSeconds))
+            if (settings.kaggleUsername.isNotBlank()) put("kaggle_username", JsonPrimitive(settings.kaggleUsername.trim()))
+            put("is_private", JsonPrimitive(settings.isPrivateKernel))
+            if (settings.cachedModelDatasetSlug.isNotBlank()) put("model_dataset_source", JsonPrimitive(settings.cachedModelDatasetSlug.trim()))
+        }
+        val req = Request.Builder()
+            .url("${baseUrl(settings)}/api/live/start")
+            .applyBridgeAuthHeaders(settings)
+            .post(payload.toString().toRequestBody(jsonMediaType))
+            .build()
+        httpClient.newCall(req).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) throw IOException("Bridge Live Start HTTP ${resp.code}: ${extractDetail(raw)}")
+            val obj = json.parseToJsonElement(raw).jsonObject
+            JobSubmissionResult(
+                kernelRef = obj["kernel_ref"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                kernelUrl = obj["kernel_url"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                status = JobStatus.fromRaw(obj["status"]?.jsonPrimitive?.contentOrNull),
+                detailMessage = "Live Server GPU dimulai via kaggle-cli!"
+            )
+        }
+    }
+
+    override suspend fun getLiveServerStatus(settings: AppSettings): com.acemusic.studio.data.LiveServerStatus =
+        withContext(Dispatchers.IO) {
+            val userQuery = if (settings.kaggleUsername.isNotBlank()) "?username=${settings.kaggleUsername.trim()}" else ""
+            val req = Request.Builder()
+                .url("${baseUrl(settings)}/api/live/status$userQuery")
+                .applyBridgeAuthHeaders(settings)
+                .get()
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) throw IOException("Bridge Live Status HTTP ${resp.code}: ${extractDetail(raw)}")
+                val obj = json.parseToJsonElement(raw).jsonObject
+                val completed = mutableMapOf<String, com.acemusic.studio.data.LiveCompletedJobInfo>()
+                (obj["completed_jobs"] as? kotlinx.serialization.json.JsonObject)?.forEach { (jid, el) ->
+                    val jo = el as? kotlinx.serialization.json.JsonObject ?: return@forEach
+                    completed[jid] = com.acemusic.studio.data.LiveCompletedJobInfo(
+                        jobId = jid,
+                        status = JobStatus.fromRaw(jo["status"]?.jsonPrimitive?.contentOrNull),
+                        title = jo["title"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        audioFile = jo["audioFile"]?.jsonPrimitive?.contentOrNull,
+                        scoreFile = jo["scoreFile"]?.jsonPrimitive?.contentOrNull,
+                        bpm = jo["bpm"]?.jsonPrimitive?.intOrNull,
+                        keyScale = jo["keyscale"]?.jsonPrimitive?.contentOrNull,
+                        durationSeconds = jo["duration"]?.jsonPrimitive?.intOrNull,
+                        error = jo["error"]?.jsonPrimitive?.contentOrNull
+                    )
+                }
+                com.acemusic.studio.data.LiveServerStatus(
+                    kernelRef = obj["kernel_ref"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    kernelStatus = JobStatus.fromRaw(obj["kernel_status"]?.jsonPrimitive?.contentOrNull),
+                    serverState = com.acemusic.studio.data.LiveServerState.fromRaw(obj["server_state"]?.jsonPrimitive?.contentOrNull),
+                    gpu = obj["gpu"]?.jsonPrimitive?.contentOrNull,
+                    activeJobId = obj["active_job_id"]?.jsonPrimitive?.contentOrNull,
+                    activeJobTitle = obj["active_job_title"]?.jsonPrimitive?.contentOrNull,
+                    message = obj["message"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    completedJobs = completed
+                )
+            }
+        }
+
+    override suspend fun enqueueLiveSong(
+        request: SongRequest,
+        settings: AppSettings
+    ): LiveEnqueueResult = withContext(Dispatchers.IO) {
+        val payload = buildJsonObject {
+            put("title", JsonPrimitive(request.title.trim()))
+            put("description", JsonPrimitive(request.description.trim()))
+            put("lyrics", JsonPrimitive(request.lyrics))
+            request.durationSeconds?.let { put("duration", JsonPrimitive(it)) }
+            request.seed?.let { put("seed", JsonPrimitive(it)) }
+            put("audio_format", JsonPrimitive(request.audioFormat.extension))
+            put("generate_abc", JsonPrimitive(request.generateAbcScore))
+            request.bpm?.let { put("bpm", JsonPrimitive(it)) }
+            request.keyScale?.takeIf { it.isNotBlank() }?.let { put("keyscale", JsonPrimitive(it.trim())) }
+            request.timeSignature?.let { put("timesignature", JsonPrimitive(it)) }
+            request.language?.takeIf { it.isNotBlank() }?.let { put("language", JsonPrimitive(it.trim())) }
+            put("whole_song", JsonPrimitive(request.wholeSong))
+            if (settings.kaggleUsername.isNotBlank()) put("kaggle_username", JsonPrimitive(settings.kaggleUsername.trim()))
+        }
+        val req = Request.Builder()
+            .url("${baseUrl(settings)}/api/live/enqueue")
+            .applyBridgeAuthHeaders(settings)
+            .post(payload.toString().toRequestBody(jsonMediaType))
+            .build()
+        httpClient.newCall(req).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) throw IOException("Bridge Enqueue HTTP ${resp.code}: ${extractDetail(raw)}")
+            val obj = json.parseToJsonElement(raw).jsonObject
+            LiveEnqueueResult(
+                jobId = obj["job_id"]?.jsonPrimitive?.contentOrNull ?: throw IOException("Missing job_id"),
+                message = obj["message"]?.jsonPrimitive?.contentOrNull ?: "Lagu masuk antrean Live Server"
+            )
+        }
+    }
+
+    override suspend fun stopLiveServer(settings: AppSettings): String = withContext(Dispatchers.IO) {
+        val userQuery = if (settings.kaggleUsername.isNotBlank()) "?username=${settings.kaggleUsername.trim()}" else ""
+        val req = Request.Builder()
+            .url("${baseUrl(settings)}/api/live/stop$userQuery")
+            .applyBridgeAuthHeaders(settings)
+            .post("{}".toRequestBody(jsonMediaType))
+            .build()
+        httpClient.newCall(req).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) throw IOException("Bridge Live Stop HTTP ${resp.code}: ${extractDetail(raw)}")
+            runCatching { json.parseToJsonElement(raw).jsonObject["message"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+                ?: "Perintah matikan GPU dikirim."
+        }
+    }
+
+    override suspend fun downloadLiveOutboxFile(
+        fileName: String,
+        targetDir: File,
+        settings: AppSettings
+    ): File = withContext(Dispatchers.IO) {
+        val owner = settings.kaggleUsername.trim()
+        val safeName = File(fileName).name
+        val req = Request.Builder()
+            .url("${baseUrl(settings)}/api/live/files/$owner/$safeName")
+            .applyBridgeAuthHeaders(settings)
+            .get()
+            .build()
+        targetDir.mkdirs()
+        val dest = File(targetDir, safeName)
+        httpClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw IOException("Download Live Outbox HTTP ${resp.code}")
+            resp.body?.byteStream()?.use { input ->
+                dest.outputStream().use { output -> input.copyTo(output) }
+            } ?: throw IOException("Empty file body")
+        }
+        dest
     }
 
     private fun extractDetail(raw: String): String {

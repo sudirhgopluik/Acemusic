@@ -69,6 +69,7 @@ fun SettingsScreen(
     var kaggleLegacyKey by remember { mutableStateOf(settings.kaggleLegacyKey) }
     var isPrivateKernel by remember { mutableStateOf(settings.isPrivateKernel) }
     var cachedDatasetSlug by remember { mutableStateOf(settings.cachedModelDatasetSlug) }
+    var liveIdleTimeout by remember { mutableStateOf(settings.liveIdleTimeoutMinutes) }
     var kaggleJsonPaste by remember { mutableStateOf("") }
     var pasteFeedback by remember { mutableStateOf<String?>(null) }
 
@@ -81,6 +82,7 @@ fun SettingsScreen(
         kaggleLegacyKey = settings.kaggleLegacyKey
         isPrivateKernel = settings.isPrivateKernel
         cachedDatasetSlug = settings.cachedModelDatasetSlug
+        liveIdleTimeout = settings.liveIdleTimeoutMinutes
     }
 
     fun currentDraft(): AppSettings = settings.copy(
@@ -91,7 +93,8 @@ fun SettingsScreen(
         kaggleApiToken = kaggleApiToken.trim(),
         kaggleLegacyKey = kaggleLegacyKey.trim(),
         isPrivateKernel = isPrivateKernel,
-        cachedModelDatasetSlug = cachedDatasetSlug.trim()
+        cachedModelDatasetSlug = cachedDatasetSlug.trim(),
+        liveIdleTimeoutMinutes = liveIdleTimeout
     )
 
     Column(
@@ -277,6 +280,20 @@ fun SettingsScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                Text(
+                    text = "Auto-Stop Live Server jika idle (hemat kuota GPU): $liveIdleTimeout menit",
+                    style = MaterialTheme.typography.labelMedium
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(15, 30, 60).forEach { mins ->
+                        FilterChip(
+                            selected = liveIdleTimeout == mins,
+                            onClick = { liveIdleTimeout = mins },
+                            label = { Text("$mins mnt") }
+                        )
+                    }
+                }
             }
         }
 

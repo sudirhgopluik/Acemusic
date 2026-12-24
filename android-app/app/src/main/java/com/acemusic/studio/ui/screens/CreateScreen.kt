@@ -59,11 +59,15 @@ import androidx.compose.ui.unit.sp
 import com.acemusic.studio.data.AppSettings
 import com.acemusic.studio.data.AudioFormat
 import com.acemusic.studio.data.BackendMode
+import com.acemusic.studio.data.ExecutionMode
 import com.acemusic.studio.data.KaggleAccelerator
 import com.acemusic.studio.data.KaggleScriptGenerator
+import com.acemusic.studio.data.LiveServerStartConfig
+import com.acemusic.studio.data.LiveServerStatus
 import com.acemusic.studio.data.MusicPresets
 import com.acemusic.studio.data.PrecisionMode
 import com.acemusic.studio.data.SongRequest
+import com.acemusic.studio.ui.components.LiveServerControlCard
 import com.acemusic.studio.ui.theme.StudioAmber
 import com.acemusic.studio.ui.theme.StudioCyan
 import com.acemusic.studio.ui.theme.StudioRose
@@ -74,8 +78,14 @@ import kotlin.math.roundToInt
 @Composable
 fun CreateScreen(
     settings: AppSettings,
+    liveServerStatus: LiveServerStatus,
+    isLiveServerBusy: Boolean,
     isSubmitting: Boolean,
     previewScriptText: String?,
+    onSelectExecutionMode: (ExecutionMode) -> Unit,
+    onStartLiveServer: (LiveServerStartConfig) -> Unit,
+    onStopLiveServer: () -> Unit,
+    onRefreshLiveServer: () -> Unit,
     onShowScriptPreview: (SongRequest) -> Unit,
     onDismissScriptPreview: () -> Unit,
     onSubmit: (SongRequest) -> Unit,
@@ -128,6 +138,14 @@ fun CreateScreen(
         customKernelSlug = customSlug.trim()
     )
 
+    fun buildLiveStartConfig(): LiveServerStartConfig = LiveServerStartConfig(
+        accelerator = selectedAcc,
+        precision = selectedPrecision,
+        stagedLowVram = stagedLowVram,
+        loopDepth = loopDepth,
+        idleTimeoutMinutes = settings.liveIdleTimeoutMinutes
+    )
+
     val credentialsConfigured = when (settings.backendMode) {
         BackendMode.DIRECT_KAGGLE_API -> settings.kaggleUsername.isNotBlank() &&
             (settings.kaggleApiToken.isNotBlank() || settings.kaggleLegacyKey.isNotBlank())
@@ -166,15 +184,45 @@ fun CreateScreen(
                     )
                     Text(
                         text = if (settings.backendMode == BackendMode.DIRECT_KAGGLE_API) {
-                            "Backend: Direct Kaggle API (${selectedAcc.apiName})"
+                            "Kaggle API • ${selectedAcc.apiName}"
                         } else {
-                            "Backend: Kaggle CLI Server (${selectedAcc.apiName})"
+                            "Kaggle CLI Server • ${selectedAcc.apiName}"
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = StudioCyan
                     )
                 }
             }
+        }
+
+        // Execution Mode Switcher: Live Server (Zero-Tunnel) vs Single Batch Kernel
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = settings.executionMode == ExecutionMode.LIVE_SERVER,
+                onClick = { onSelectExecutionMode(ExecutionMode.LIVE_SERVER) },
+                label = { Text("Live Server (Tanpa Tunnel)") },
+                modifier = Modifier.weight(1f)
+            )
+            FilterChip(
+                selected = settings.executionMode == ExecutionMode.BATCH_KERNEL,
+                onClick = { onSelectExecutionMode(ExecutionMode.BATCH_KERNEL) },
+                label = { Text("Batch 1 Lagu") },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        if (settings.executionMode == ExecutionMode.LIVE_SERVER) {
+            LiveServerControlCard(
+                status = liveServerStatus,
+                isBusy = isLiveServerBusy,
+                idleTimeoutMinutes = settings.liveIdleTimeoutMinutes,
+                onStartServer = { onStartLiveServer(buildLiveStartConfig()) },
+                onStopServer = onStopLiveServer,
+                onRefreshStatus = onRefreshLiveServer
+            )
         }
 
         if (!credentialsConfigured) {
@@ -542,7 +590,14 @@ fun CreateScreen(
                 } else {
                     Icon(Icons.Rounded.RocketLaunch, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Generate di Kaggle GPU", fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (settings.executionMode == ExecutionMode.LIVE_SERVER) {
+                            "Kirim ke Live Server"
+                        } else {
+                            "Generate di Kaggle GPU"
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }

@@ -12,9 +12,12 @@ from .models import (
     KaggleJobOutputResponse,
     KaggleJobStatusResponse,
     KaggleJobSubmissionResponse,
+    LiveEnqueueResponse,
+    LiveServerStartRequest,
+    LiveServerStatusResponse,
     SongGenerationRequest,
 )
-from .script_generator import generate_kaggle_runner_script
+from .script_generator import generate_kaggle_runner_script, generate_live_server_script
 
 app = FastAPI(
     title="ACE-Music V1 Flash — Kaggle CLI Backend",
@@ -118,3 +121,66 @@ def download_output_file(
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return FileResponse(path=str(file_path), filename=file_path.name)
+
+
+@app.post("/api/live/start", response_model=KaggleJobSubmissionResponse)
+def start_live_server(
+    payload: LiveServerStartRequest,
+    auth: Optional[KaggleAuthOverride] = Depends(extract_auth),
+    runner: KaggleCliRunner = Depends(get_runner),
+) -> KaggleJobSubmissionResponse:
+    try:
+        return runner.start_live_server(payload, auth=auth)
+    except KaggleCliError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.get("/api/live/status", response_model=LiveServerStatusResponse)
+def live_server_status(
+    username: Optional[str] = None,
+    auth: Optional[KaggleAuthOverride] = Depends(extract_auth),
+    runner: KaggleCliRunner = Depends(get_runner),
+) -> LiveServerStatusResponse:
+    try:
+        return runner.get_live_server_status(username=username, auth=auth)
+    except KaggleCliError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/live/enqueue", response_model=LiveEnqueueResponse)
+def enqueue_live_song(
+    payload: SongGenerationRequest,
+    auth: Optional[KaggleAuthOverride] = Depends(extract_auth),
+    runner: KaggleCliRunner = Depends(get_runner),
+) -> LiveEnqueueResponse:
+    try:
+        return runner.enqueue_live_song(payload, auth=auth)
+    except KaggleCliError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/live/stop")
+def stop_live_server(
+    username: Optional[str] = None,
+    auth: Optional[KaggleAuthOverride] = Depends(extract_auth),
+    runner: KaggleCliRunner = Depends(get_runner),
+) -> dict:
+    try:
+        return runner.stop_live_server(username=username, auth=auth)
+    except KaggleCliError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.get("/api/live/files/{owner}/{filename}")
+def download_live_outbox_file(
+    owner: str,
+    filename: str,
+    auth: Optional[KaggleAuthOverride] = Depends(extract_auth),
+    runner: KaggleCliRunner = Depends(get_runner),
+):
+    try:
+        file_path = runner.download_live_outbox_file(owner=owner, filename=filename, auth=auth)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return FileResponse(path=str(file_path), filename=file_path.name)
+

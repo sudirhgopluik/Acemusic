@@ -86,3 +86,36 @@ class KaggleHealthResponse(BaseModel):
     authenticated: bool
     kaggle_username: Optional[str] = None
     message: str
+
+
+class LiveServerStartRequest(BaseModel):
+    accelerator: AcceleratorOption = Field(default="NvidiaTeslaT4")
+    precision: PrecisionOption = Field(default="auto")
+    staged_low_vram: bool = Field(default=False)
+    loop_depth: int = Field(default=2, ge=1, le=3)
+    idle_timeout_minutes: int = Field(default=30, ge=5, le=240)
+    poll_interval_seconds: int = Field(default=6, ge=4, le=30)
+    kaggle_username: Optional[str] = Field(default=None)
+    is_private: bool = Field(default=True)
+    model_dataset_source: Optional[str] = Field(default=None)
+
+
+class LiveServerStatusResponse(BaseModel):
+    kernel_ref: str
+    kernel_status: str
+    server_state: str
+    gpu: Optional[str] = None
+    active_job_id: Optional[str] = None
+    active_job_title: Optional[str] = None
+    heartbeat_at: Optional[int] = None
+    message: str = ""
+    completed_jobs: dict = Field(default_factory=dict)
+
+
+class LiveEnqueueResponse(BaseModel):
+    job_id: str
+    queue_dataset: str
+    outbox_dataset: str
+    status: str
+    message: str
+
